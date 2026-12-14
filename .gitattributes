@@ -1,0 +1,3 @@
+* text=auto eol=lf
+# Keep CSV fixtures byte-for-byte (the sample has Windows CRLF line endings on purpose)
+*.csv -text

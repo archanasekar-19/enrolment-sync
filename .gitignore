@@ -1,0 +1,9 @@
+/vendor/
+/web/node_modules/
+/web/dist/
+.env
+.phpunit.cache/
+*.log
+.DS_Store
+.idea/
+.vscode/
