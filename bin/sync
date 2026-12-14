@@ -1,0 +1,14 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use EnrolmentSync\Cli\Application;
+use EnrolmentSync\Config\DbConfig;
+use EnrolmentSync\Database\ConnectionFactory;
+
+require __DIR__ . '/../vendor/autoload.php';
+
+$connect = static fn (): PDO => ConnectionFactory::create(DbConfig::fromEnvironment(getenv()));
+
+exit((new Application($connect, STDOUT, STDERR))->run($argv));
