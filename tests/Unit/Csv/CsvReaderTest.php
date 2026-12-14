@@ -88,4 +88,13 @@ final class CsvReaderTest extends TestCase
     {
         return iterator_to_array(CsvReader::open($path)->rows(), false);
     }
+
+
+        public function testBlankLinesAreSkippedAndNotCounted(): void
+    {
+        $rows = $this->readAll($this->csv(self::HEADER . "\n\n" . self::ROW . "\n\r\n" . self::ROW . "\n\n"));
+
+        self::assertCount(2, $rows);
+        self::assertSame(2, $rows[1]->line);
+    }
 }

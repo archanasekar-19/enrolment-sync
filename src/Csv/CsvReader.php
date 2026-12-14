@@ -70,6 +70,9 @@ final class CsvReader
     {
         $line = 0;
         while (($fields = fgetcsv($this->handle, null, ',', '"', '')) !== false) {
+            if ($fields === [null]) {
+                continue; // blank line: not a record, so not counted
+            }
             $line++;
             yield $this->toRow($line, $fields);
         }
