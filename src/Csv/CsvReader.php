@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace EnrolmentSync\Csv;
 
+/**
+ * Streams a CSV export one row at a time, so memory use stays flat
+ * no matter how many rows the file has.
+ */
+
 final class CsvReader
 {
     public const COLUMNS = [
@@ -56,11 +61,36 @@ final class CsvReader
         return new self($handle, $columnIndex);
     }
 
+        /**
+     * Yields rows lazily. Can be iterated once; open the file again to re-read it.
+     *
+     * @return \Generator<int, RawRow>
+     */
+    public function rows(): \Generator
+    {
+        $line = 0;
+        while (($fields = fgetcsv($this->handle, null, ',', '"', '')) !== false) {
+            $line++;
+            yield $this->toRow($line, $fields);
+        }
+    }
+
     public function __destruct()
     {
         if (is_resource($this->handle)) {
             fclose($this->handle);
         }
+    }
+
+    /** @param list<string|null> $fields */
+    private function toRow(int $line, array $fields): RawRow
+    {
+        $values = [];
+        foreach (self::COLUMNS as $column) {
+            $values[$column] = (string) ($fields[$this->columnIndex[$column]] ?? '');
+        }
+
+        return new RawRow($line, $values);
     }
 
     private static function normaliseHeader(string $name): string

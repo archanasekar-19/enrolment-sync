@@ -60,4 +60,32 @@ final class CsvReaderTest extends TestCase
 
         return $path;
     }
+
+        public function testReadsTheSampleExportWithWindowsLineEndings(): void
+    {
+        $rows = $this->readAll(__DIR__ . '/../../sample/enrolments_sample.csv');
+
+        self::assertCount(36, $rows);
+        self::assertSame(1, $rows[0]->line);
+        self::assertSame(36, $rows[35]->line);
+        self::assertSame('user1@example.com', $rows[0]->get('email'));
+        self::assertSame('2026-02-11T08:00:00', $rows[0]->get('source_updated_at'));
+        self::assertArrayNotHasKey('notes', $rows[0]->values);
+    }
+
+    public function testQuotedValuesMayContainCommasAndNewlines(): void
+    {
+        $quoted = str_replace('Lee', '"Lee, Jr"', self::ROW) . ",\"line one\nline two\"";
+        $rows = $this->readAll($this->csv(self::HEADER . ",notes\n" . $quoted . "\n" . self::ROW . ",\n"));
+
+        self::assertCount(2, $rows);
+        self::assertSame('Lee, Jr', $rows[0]->get('last_name'));
+        self::assertSame(2, $rows[1]->line);
+    }
+
+    /** @return list<RawRow> */
+    private function readAll(string $path): array
+    {
+        return iterator_to_array(CsvReader::open($path)->rows(), false);
+    }
 }
