@@ -63,7 +63,7 @@ final class CsvReaderTest extends TestCase
 
         public function testReadsTheSampleExportWithWindowsLineEndings(): void
     {
-        $rows = $this->readAll(__DIR__ . '/../../sample/enrolments_sample.csv');
+        $rows = $this->readAll(__DIR__ . '/../../../sample/enrolments_sample.csv');
 
         self::assertCount(36, $rows);
         self::assertSame(1, $rows[0]->line);
