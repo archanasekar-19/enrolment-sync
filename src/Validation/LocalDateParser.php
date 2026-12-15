@@ -60,6 +60,25 @@ final class LocalDateParser
 
     private function fromLocalWallClock(string $wallClock, string $original): DateTimeImmutable
     {
-        return new DateTimeImmutable($wallClock, $this->localZone);
+        $moment = new DateTimeImmutable($wallClock, $this->localZone);
+
+        // Spring forward: a skipped time (e.g. 02:30 on the September change) does not exist.
+        // PHP silently moves it an hour later, so compare what we asked for with what we got.
+        if ($moment->format('Y-m-d H:i:s') !== $wallClock) {
+            throw new InvalidDate(sprintf(
+                '"%s" does not exist in %s (skipped by the daylight saving change)',
+                $original,
+                $this->localZone->getName(),
+            ));
+        }
+
+        // Fall back: a repeated time (e.g. 02:30 on the April change) happens twice.
+        // PHP picks the later one; we choose the earlier, daylight-saving occurrence.
+        $hourEarlier = $moment->setTimestamp($moment->getTimestamp() - 3600);
+        if ($hourEarlier->format('Y-m-d H:i:s') === $wallClock) {
+            return $hourEarlier;
+        }
+
+        return $moment;
     }
 }

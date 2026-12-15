@@ -53,4 +53,17 @@ final class LocalDateParserTest extends TestCase
 
         (new LocalDateParser())->toUtc($value);
     }
+
+        public function testTimeSkippedWhenClocksGoForwardIsRejected(): void
+    {
+        $this->expectException(InvalidDate::class);
+        $this->expectExceptionMessage('does not exist in Pacific/Auckland');
+
+        (new LocalDateParser())->toUtc('2026-09-27T02:30:00');
+    }
+
+    public function testRepeatedTimeWhenClocksGoBackUsesTheEarlierOccurrence(): void
+    {
+        self::assertSame('2026-04-04T13:30:00+00:00', (new LocalDateParser())->toUtc('2026-04-05T02:30:00')->format('c'));
+    }
 }
