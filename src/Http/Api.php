@@ -1,0 +1,85 @@
+<?php
+
+declare(strict_types=1);
+
+namespace EnrolmentSync\Http;
+
+use EnrolmentSync\Config\ConfigException;
+use EnrolmentSync\Csv\CsvException;
+use EnrolmentSync\Csv\CsvReader;
+use PDO;
+
+/**
+ * The HTTP API: a thin layer over the same Importer the CLI uses.
+ *
+ *   GET  /api/health
+ *   POST /api/uploads                  multipart field "file"  -> {"id": "..."}
+ */
+final class Api
+{
+    /** @param \Closure(): PDO $connect opens the database only for routes that need it */
+    public function __construct(
+        private readonly \Closure $connect,
+        private readonly UploadStore $uploads,
+    ) {
+    }
+
+    public function handle(Request $request): Response
+    {
+        try {
+            return $this->route($request);
+        } catch (HttpError $e) {
+            return Response::error($e->getMessage(), $e->status);
+        } catch (CsvException $e) {
+            return Response::error($e->getMessage(), 422);
+        } catch (ConfigException | \PDOException $e) {
+            error_log('enrolment-sync: ' . $e->getMessage());
+
+            return Response::error('The database is not available', 503);
+        } catch (\Throwable $e) {
+            error_log('enrolment-sync: ' . $e);
+
+            return Response::error('Internal server error', 500);
+        }
+    }
+
+    private function route(Request $request): Response
+    {
+        $path = rtrim($request->path, '/');
+
+        if ($path === '/api/health') {
+            $this->allow($request, 'GET');
+
+            return Response::json(['status' => 'ok']);
+        }
+
+        if ($path === '/api/uploads') {
+            $this->allow($request, 'POST');
+
+            return $this->upload($request);
+        }
+
+        throw new HttpError('Not found', 404);
+    }
+
+    private function upload(Request $request): Response
+    {
+        if ($request->uploadError === UPLOAD_ERR_INI_SIZE || $request->uploadError === UPLOAD_ERR_FORM_SIZE) {
+            throw new HttpError('The file is too large', 413);
+        }
+        if ($request->uploadPath === null) {
+            throw new HttpError('Send the CSV as a multipart form field named "file"', 400);
+        }
+
+        CsvReader::open($request->uploadPath); // reject a broken header now, not at preview time
+
+        return Response::json(['id' => $this->uploads->save($request->uploadPath)], 201);
+    }
+
+    private function allow(Request $request, string $method): void
+    {
+        if ($request->method !== $method) {
+            throw new HttpError(sprintf('Use %s for this address', $method), 405);
+        }
+    }
+}
