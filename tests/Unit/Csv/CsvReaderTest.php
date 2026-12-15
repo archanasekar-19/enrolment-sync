@@ -106,4 +106,12 @@ final class CsvReaderTest extends TestCase
         self::assertSame('a@x.nz', $rows[0]->get('email'));
         self::assertSame('Ana', $rows[0]->get('first_name'));
     }
+
+        public function testDetectsSemicolonSeparatedExports(): void
+    {
+        $content = str_replace(',', ';', self::HEADER . "\n" . self::ROW . "\n");
+        $rows = $this->readAll($this->csv($content));
+
+        self::assertSame('MATH101', $rows[0]->get('course_code'));
+    }
 }

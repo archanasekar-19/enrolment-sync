@@ -22,6 +22,7 @@ final class CsvReader
      */
     private function __construct(
         private mixed $handle,
+        private readonly string $delimiter,
         private readonly array $columnIndex,
     ) {
     }
@@ -42,7 +43,8 @@ final class CsvReader
             throw new CsvException('File is empty: expected a header row');
         }
 
-        $header = str_getcsv(rtrim($headerLine, "\r\n"), ',', '"', '');
+        $delimiter = self::detectDelimiter($headerLine);
+        $header = str_getcsv(rtrim($headerLine, "\r\n"), $delimiter, '"', '');
 
         $columnIndex = [];
         foreach ($header as $position => $name) {
@@ -58,7 +60,7 @@ final class CsvReader
             throw new CsvException('Missing required columns: ' . implode(', ', $missing));
         }
 
-        return new self($handle, $columnIndex);
+        return new self($handle,$delimiter, $columnIndex);
     }
 
         /**
@@ -69,7 +71,7 @@ final class CsvReader
     public function rows(): \Generator
     {
         $line = 0;
-        while (($fields = fgetcsv($this->handle, null, ',', '"', '')) !== false) {
+        while (($fields = fgetcsv($this->handle, null, $this->delimiter, '"', '')) !== false) {
             if ($fields === [null]) {
                 continue; // blank line: not a record, so not counted
             }
@@ -94,6 +96,26 @@ final class CsvReader
         }
 
         return new RawRow($line, $values);
+    }
+
+        private static function detectDelimiter(string $headerLine): string
+    {
+        $best = ',';
+        $bestMatches = 0;
+
+        foreach ([',', ';', "\t", '|'] as $candidate) {
+            $names = array_map(
+                static fn ($name): string => self::normaliseHeader((string) $name),
+                str_getcsv(rtrim($headerLine, "\r\n"), $candidate, '"', ''),
+            );
+            $matches = count(array_intersect(self::COLUMNS, $names));
+            if ($matches > $bestMatches) {
+                $best = $candidate;
+                $bestMatches = $matches;
+            }
+        }
+
+        return $best;
     }
 
         private static function normaliseHeader(string $name): string
