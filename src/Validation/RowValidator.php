@@ -16,7 +16,7 @@ use EnrolmentSync\Import\Reason;
  *
  * Every problem is collected so the rejects report can list them all. The row's
  * reason code is the first one found, in this order: missing_field, invalid_email,
- * bad_date.
+ * bad_date, ends_before_start.
  */
 final class RowValidator
 {
@@ -47,6 +47,14 @@ final class RowValidator
         $startsAt = $present('starts_at') ? $this->date($row, 'starts_at', false, $problems) : null;
         $endsAt = $present('ends_at') ? $this->date($row, 'ends_at', true, $problems) : null;
         $updatedAt = $present('source_updated_at') ? $this->date($row, 'source_updated_at', false, $problems) : null;
+
+        if ($startsAt !== null && $endsAt !== null && $endsAt < $startsAt) {
+            $problems[] = new Problem(Reason::EndsBeforeStart, 'ends_at', sprintf(
+                'ends_at (%s) is before starts_at (%s)',
+                Text::clean($row->get('ends_at')),
+                Text::clean($row->get('starts_at')),
+            ));
+        }
 
         if ($problems !== []) {
             usort($problems, static fn (Problem $a, Problem $b): int => self::rank($a->reason) <=> self::rank($b->reason));
@@ -87,6 +95,7 @@ final class RowValidator
             Reason::MissingField => 1,
             Reason::InvalidEmail => 2,
             Reason::BadDate => 3,
+            Reason::EndsBeforeStart => 4,
             default => 5,
         };
     }

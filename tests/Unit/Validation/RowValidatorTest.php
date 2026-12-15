@@ -64,6 +64,16 @@ final class RowValidatorTest extends TestCase
         );
     }
 
+        public function testEndsBeforeStart(): void
+    {
+        self::assertSame(Reason::EndsBeforeStart, $this->validate(['ends_at' => '2027-01-01T09:00:00'])->reason());
+    }
+
+    public function testEqualStartAndEndIsAllowed(): void
+    {
+        self::assertTrue($this->validate(['ends_at' => '2027-02-01T09:00:00'])->isValid());
+    }
+
     /** @param array<string, string> $overrides */
     private function validate(array $overrides): ValidationResult
     {
