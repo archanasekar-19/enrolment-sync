@@ -102,4 +102,29 @@ final class FileClassifierTest extends TestCase
 
         self::assertSame([[1, 'create', 'ok'], [2, 'skip', 'bad_date']], $result);
     }
+
+        public function testLaterRowWithSameKeyIsADuplicateAndTheFirstWins(): void
+    {
+        $result = $this->classify([
+            $this->row('ana@x.nz', updatedAt: '2027-01-10T14:00:00'),
+            $this->row(' Ana@X.NZ', updatedAt: '2027-01-10T14:00:00'),
+            $this->row('ana@x.nz', updatedAt: '2027-01-12T14:00:00'),
+        ]);
+
+        self::assertSame([
+            [1, 'create', 'ok'],
+            [2, 'skip', 'duplicate_in_file'],
+            [3, 'skip', 'duplicate_in_file'],
+        ], $result);
+    }
+
+    public function testLaterRowThatIsOlderIsStale(): void
+    {
+        $result = $this->classify([
+            $this->row('ana@x.nz', updatedAt: '2027-01-10T14:00:00'),
+            $this->row('ana@x.nz', updatedAt: '2027-01-09T14:00:00'),
+        ]);
+
+        self::assertSame([[1, 'create', 'ok'], [2, 'skip', 'stale_source']], $result);
+    }
 }

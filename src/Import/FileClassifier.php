@@ -46,6 +46,10 @@ final class FileClassifier
      */
     private function outcomes(CsvReader $reader, array $rolesByPair): \Generator
     {
+        /** @var array<string, int> $firstLine */
+        $firstLine = [];
+        /** @var array<string, int> $firstUpdatedAt */
+        $firstUpdatedAt = [];
         foreach ($reader->rows() as $row) {
             $result = $this->validator->validate($row);
             $enrolment = $result->enrolment;
@@ -72,6 +76,28 @@ final class FileClassifier
                 )]);
                 continue;
             }
+
+                        $key = $pair; // one role per pair here, so (email, course) also identifies (email, course, role)
+            $updatedAt = $enrolment->sourceUpdatedAt->getTimestamp();
+            if (isset($firstLine[$key])) {
+                $isOlder = $updatedAt < $firstUpdatedAt[$key];
+                yield new RowOutcome(
+                    $row->line,
+                    Action::Skip,
+                    $isOlder ? Reason::StaleSource : Reason::DuplicateInFile,
+                    $enrolment,
+                    [sprintf(
+                        $isOlder
+                            ? 'same email, course and role as line %d, which has a newer source_updated_at'
+                            : 'same email, course and role as line %d, which is used instead',
+                        $firstLine[$key],
+                    )],
+                );
+                continue;
+            }
+
+            $firstLine[$key] = $row->line;
+            $firstUpdatedAt[$key] = $updatedAt;
 
             yield new RowOutcome($row->line, Action::Create, Reason::Ok, $enrolment);
         }
