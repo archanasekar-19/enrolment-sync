@@ -42,8 +42,17 @@ services:
     working_dir: /app/web
     volumes:
       - ./:/app
-    # Replace with your frontend dev command.
-    command: ["node", "-v"]
+      - web_node_modules:/app/web/node_modules
+    environment:
+      API_URL: http://api:8080
+      WATCH_POLLING: "true"
+    ports:
+      - "5173:5173"
+    depends_on:
+      - api
+    # Install packages, then start the Vite dev server (it forwards /api to the PHP API).
+    command: ["sh", "-c", "npm install --no-audit --no-fund && npm run dev"]
 
 volumes:
   dbdata:
+  web_node_modules:
