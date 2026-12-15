@@ -1,40 +1,39 @@
 import { useMemo, useState } from 'react';
 import { filterRows, paginate, reasonsIn, type RowFilter } from '../rows';
-import { ACTIONS, type Action, type Reason, type RowResult } from '../types';
+import type { Reason, RowResult } from '../types';
 
 const PAGE_SIZE = 100;
 
-export function ResultsTable({ rows }: { rows: RowResult[] }) {
-  const [filter, setFilter] = useState<RowFilter>({ action: 'all', reason: 'all' });
+interface Props {
+  rows: RowResult[];
+  filter: RowFilter;
+  onFilterChange: (filter: RowFilter) => void;
+}
+
+export function ResultsTable({ rows, filter, onFilterChange }: Props) {
   const [page, setPage] = useState(1);
+  const [lastFilter, setLastFilter] = useState(filter);
+
+  // Back to the first page whenever the filter changes, wherever it was changed from.
+  if (lastFilter !== filter) {
+    setLastFilter(filter);
+    setPage(1);
+  }
 
   const reasons = useMemo(() => reasonsIn(rows), [rows]);
   const filtered = useMemo(() => filterRows(rows, filter), [rows, filter]);
   const current = paginate(filtered, page, PAGE_SIZE);
 
-  function changeFilter(next: Partial<RowFilter>) {
-    setFilter({ ...filter, ...next });
-    setPage(1);
-  }
-
   return (
-    <section>
-      <div className="filters">
-        <label>
-          Action
-          <select value={filter.action} onChange={(e) => changeFilter({ action: e.target.value as Action | 'all' })}>
-            <option value="all">All</option>
-            {ACTIONS.map((action) => (
-              <option key={action} value={action}>
-                {action}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
+    <section className="results">
+      <div className="results-head">
+        <label className="reason-filter">
           Reason
-          <select value={filter.reason} onChange={(e) => changeFilter({ reason: e.target.value as Reason | 'all' })}>
-            <option value="all">All</option>
+          <select
+            value={filter.reason}
+            onChange={(e) => onFilterChange({ ...filter, reason: e.target.value as Reason | 'all' })}
+          >
+            <option value="all">Any reason</option>
             {reasons.map((reason) => (
               <option key={reason} value={reason}>
                 {reason}
@@ -42,51 +41,60 @@ export function ResultsTable({ rows }: { rows: RowResult[] }) {
             ))}
           </select>
         </label>
-        <span className="count">
-          {filtered.length} of {rows.length} rows
-        </span>
+        <p className="results-count">
+          Showing {filtered.length.toLocaleString()} of {rows.length.toLocaleString()} rows
+          {(filter.action !== 'all' || filter.reason !== 'all') && (
+            <button type="button" className="link" onClick={() => onFilterChange({ action: 'all', reason: 'all' })}>
+              Show all
+            </button>
+          )}
+        </p>
       </div>
 
-      <table>
-        <thead>
-          <tr>
-            <th>Line</th>
-            <th>Action</th>
-            <th>Reason</th>
-            <th>Details</th>
-          </tr>
-        </thead>
-        <tbody>
-          {current.items.map((row) => (
-            <tr key={row.line}>
-              <td>{row.line}</td>
-              <td>
-                <span className={`badge ${row.action}`}>{row.action}</span>
-              </td>
-              <td className="reason">{row.reason}</td>
-              <td>{row.messages.join('; ')}</td>
-            </tr>
-          ))}
-          {current.items.length === 0 && (
+      <div className="table-scroll">
+        <table>
+          <thead>
             <tr>
-              <td colSpan={4}>No rows match these filters.</td>
+              <th scope="col" className="num">
+                Line
+              </th>
+              <th scope="col">Result</th>
+              <th scope="col">Reason</th>
+              <th scope="col">Details</th>
             </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {current.items.map((row) => (
+              <tr key={row.line} className={row.action}>
+                <td className="num">{row.line}</td>
+                <td className="result">{row.action}</td>
+                <td className="reason">{row.reason}</td>
+                <td>{row.messages.join('; ')}</td>
+              </tr>
+            ))}
+            {current.items.length === 0 && (
+              <tr>
+                <td colSpan={4} className="empty">
+                  No rows match. Choose another result or reason, or show all rows.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
 
       {current.pageCount > 1 && (
-        <div className="pager">
-          <button onClick={() => setPage(current.page - 1)} disabled={current.page === 1}>
+        <nav className="pager" aria-label="Pages">
+          <button type="button" onClick={() => setPage(current.page - 1)} disabled={current.page === 1}>
             Previous
           </button>
           <span>
             Page {current.page} of {current.pageCount}
           </span>
-          <button onClick={() => setPage(current.page + 1)} disabled={current.page === current.pageCount}>
+          <button type="button" onClick={() => setPage(current.page + 1)} disabled={current.page === current.pageCount}>
             Next
           </button>
-        </div>
+        </nav>
       )}
     </section>
   );

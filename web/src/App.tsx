@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { apply, preview, rejectsUrl, uploadFile } from './api';
+import { CompositionBar } from './components/CompositionBar';
 import { ResultsTable } from './components/ResultsTable';
-import { SummaryBar } from './components/SummaryBar';
+import { Steps } from './components/Steps';
 import { UploadForm } from './components/UploadForm';
-import { changeCount } from './rows';
+import { changeCount, rejectedCount, type RowFilter } from './rows';
 import type { ImportResult } from './types';
 
 /** The screen moves through these steps; each one carries only what it needs. */
@@ -12,10 +13,14 @@ type Step =
   | { name: 'previewed'; id: string; fileName: string; result: ImportResult }
   | { name: 'applied'; id: string; fileName: string; result: ImportResult };
 
+const ALL_ROWS: RowFilter = { action: 'all', reason: 'all' };
+
 export default function App() {
   const [step, setStep] = useState<Step>({ name: 'choose' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [filter, setFilter] = useState<RowFilter>(ALL_ROWS);
 
   async function run(task: () => Promise<void>) {
     setBusy(true);
@@ -23,7 +28,7 @@ export default function App() {
     try {
       await task();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong');
+      setError(e instanceof Error ? e.message : 'The request failed. Check that the API is running and try again.');
     } finally {
       setBusy(false);
     }
@@ -32,18 +37,35 @@ export default function App() {
   const handleUpload = (file: File) =>
     run(async () => {
       const id = await uploadFile(file);
-      setStep({ name: 'previewed', id, fileName: file.name, result: await preview(id) });
+      const result = await preview(id);
+      setFilter(ALL_ROWS);
+      setStep({ name: 'previewed', id, fileName: file.name, result });
     });
 
   const handleApply = (id: string, fileName: string) =>
     run(async () => {
-      setStep({ name: 'applied', id, fileName, result: await apply(id) });
+      const result = await apply(id);
+      setConfirming(false);
+      setFilter(ALL_ROWS);
+      setStep({ name: 'applied', id, fileName, result });
     });
+
+  function startOver() {
+    setConfirming(false);
+    setError(null);
+    setStep({ name: 'choose' });
+  }
+
+  const stepIndex = step.name === 'choose' ? 0 : step.name === 'previewed' ? 1 : 2;
 
   return (
     <main>
-      <h1>Enrolment Sync</h1>
-      <p className="lead">Upload a student-system export, check what will change, then apply it.</p>
+      <header className="masthead">
+        <h1>Enrolment Sync</h1>
+        <p>Bring the student system's enrolment export into Moodle: check what will change, then apply it.</p>
+      </header>
+
+      <Steps current={stepIndex} />
 
       {error !== null && (
         <p className="error" role="alert">
@@ -55,38 +77,72 @@ export default function App() {
 
       {step.name !== 'choose' && (
         <>
-          <div className="toolbar">
-            <strong>{step.fileName}</strong>
+          <div className="file-bar">
+            <h2>{step.fileName}</h2>
             {step.name === 'previewed' ? (
-              <span className="state">Preview — nothing has been saved yet</span>
+              <p className="status">Checked against the database. Nothing has been saved.</p>
             ) : (
-              <span className="state done">Applied — changes saved</span>
+              <p className="status saved" role="status">
+                Saved: {step.result.summary.create.toLocaleString()} created,{' '}
+                {step.result.summary.update.toLocaleString()} updated.
+              </p>
             )}
           </div>
 
-          <SummaryBar summary={step.result.summary} />
+          <CompositionBar
+            summary={step.result.summary}
+            selected={filter.action}
+            onSelect={(action) => setFilter({ ...filter, action })}
+          />
 
           <div className="actions">
-            {step.name === 'previewed' && (
+            {step.name === 'previewed' && !confirming && (
               <button
+                type="button"
                 className="primary"
                 disabled={busy || changeCount(step.result.summary) === 0}
-                onClick={() => handleApply(step.id, step.fileName)}
+                onClick={() => setConfirming(true)}
               >
-                {busy ? 'Applying…' : `Apply ${changeCount(step.result.summary)} changes`}
+                {changeCount(step.result.summary) === 0
+                  ? 'Nothing to apply'
+                  : `Apply ${changeCount(step.result.summary).toLocaleString()} changes`}
               </button>
             )}
-            {step.result.summary.skip + step.result.summary.conflict > 0 && (
+
+            {step.name === 'previewed' && confirming && (
+              <div className="confirm" role="group" aria-label="Confirm apply">
+                <p>
+                  Create {step.result.summary.create.toLocaleString()} and update{' '}
+                  {step.result.summary.update.toLocaleString()} enrolments.
+                  {rejectedCount(step.result.summary) > 0 &&
+                    ` ${rejectedCount(step.result.summary).toLocaleString()} rows will be left out.`}
+                </p>
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => handleApply(step.id, step.fileName)}
+                >
+                  {busy ? 'Applying…' : 'Apply changes'}
+                </button>
+                <button type="button" disabled={busy} onClick={() => setConfirming(false)}>
+                  Cancel
+                </button>
+              </div>
+            )}
+
+            {rejectedCount(step.result.summary) > 0 && (
               <a className="button" href={rejectsUrl(step.id)} download="rejects.csv">
-                Download rejects.csv
+                Download {rejectedCount(step.result.summary).toLocaleString()} rejected rows
               </a>
             )}
-            <button onClick={() => setStep({ name: 'choose' })} disabled={busy}>
-              Import another file
+
+            <button type="button" className="quiet" disabled={busy} onClick={startOver}>
+              Check another file
             </button>
           </div>
 
-          <ResultsTable rows={step.result.rows} />
+          <ResultsTable rows={step.result.rows} filter={filter} onFilterChange={setFilter} />
         </>
       )}
     </main>

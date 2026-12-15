@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { changeCount, filterRows, paginate, reasonsIn } from './rows';
 import type { RowResult } from './types';
+import { changeCount, filterRows, formatBytes, paginate, reasonsIn, rejectedCount } from './rows';
 
 const rows: RowResult[] = [
   { line: 1, action: 'create', reason: 'ok', messages: [] },
@@ -8,7 +8,19 @@ const rows: RowResult[] = [
   { line: 3, action: 'skip', reason: 'missing_field', messages: ['last_name is empty'] },
   { line: 4, action: 'conflict', reason: 'role_conflict_in_file', messages: [] },
 ];
+describe('rejectedCount', () => {
+  it('counts skips and conflicts only', () => {
+    expect(rejectedCount({ create: 3, update: 2, unchanged: 10, skip: 1, conflict: 4 })).toBe(5);
+  });
+});
 
+describe('formatBytes', () => {
+  it('uses the largest sensible unit', () => {
+    expect(formatBytes(512)).toBe('512 B');
+    expect(formatBytes(2048)).toBe('2.0 KB');
+    expect(formatBytes(25 * 1024 * 1024)).toBe('25.0 MB');
+  });
+});
 describe('filterRows', () => {
   it('keeps everything when both filters are "all"', () => {
     expect(filterRows(rows, { action: 'all', reason: 'all' })).toHaveLength(4);

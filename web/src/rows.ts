@@ -37,3 +37,25 @@ export function paginate<T>(items: T[], page: number, pageSize: number): Page<T>
 
   return { items: items.slice(start, start + pageSize), page: current, pageCount };
 }
+
+/** Rows that will not be imported: skipped or in conflict. */
+export function rejectedCount(summary: Summary): number {
+  return summary.skip + summary.conflict;
+}
+
+
+/** "1.2 MB" style sizes for the chosen file. */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  const units = ['KB', 'MB', 'GB'];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+
+  return `${value.toFixed(1)} ${units[unit]}`;
+}
