@@ -9,6 +9,7 @@ use EnrolmentSync\Csv\CsvException;
 use EnrolmentSync\Csv\CsvReader;
 use PDO;
 use EnrolmentSync\Import\Importer;
+use EnrolmentSync\Import\RejectsCsvWriter;
 
 /**
  * The HTTP API: a thin layer over the same Importer the CLI uses.
@@ -17,6 +18,7 @@ use EnrolmentSync\Import\Importer;
  *   POST /api/uploads                  multipart field "file"  -> {"id": "..."}
  *   GET  /api/uploads/{id}/preview     rows + summary, changes nothing
  *   POST /api/uploads/{id}/apply       rows + summary, saves the changes
+ *   GET  /api/uploads/{id}/rejects.csv rows that would be skipped or are in conflict
  */
 final class Api
 {
@@ -62,10 +64,14 @@ final class Api
             return $this->upload($request);
         }
 
-        if (preg_match('#^/api/uploads/([^/]+)/(preview|apply)$#', $path, $m) === 1) {
+        if (preg_match('#^/api/uploads/([^/]+)/(preview|apply|rejects\.csv)$#', $path, $m) === 1) {
             [, $id, $action] = $m;
 
-            return $action === 'preview' ? $this->preview($request, $id) : $this->apply($request, $id);
+            return match ($action) {
+                'preview' => $this->preview($request, $id),
+                'apply' => $this->apply($request, $id),
+                default => $this->rejects($request, $id),
+            };
         }
 
         throw new HttpError('Not found', 404);
@@ -107,6 +113,19 @@ final class Api
         return Response::stream(
             static fn ($out) => (new OutcomeJson())->write($out, $outcomes),
             ['Content-Type' => 'application/json'],
+        );
+    }
+
+    
+    private function rejects(Request $request, string $id): Response
+    {
+        $this->allow($request, 'GET');
+        $path = $this->uploads->existingPath($id);
+        $outcomes = (new Importer(($this->connect)()))->preview($path);
+
+        return Response::stream(
+            static fn ($out) => (new RejectsCsvWriter())->write($out, $path, $outcomes),
+            ['Content-Type' => 'text/csv; charset=utf-8', 'Content-Disposition' => 'attachment; filename="rejects.csv"'],
         );
     }
 

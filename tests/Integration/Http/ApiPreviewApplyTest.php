@@ -53,6 +53,27 @@ final class ApiPreviewApplyTest extends DatabaseTestCase
         self::assertSame(1, $again['summary']['unchanged']);
     }
 
+    
+    public function testRejectsCsvListsSkippedAndConflictingRowsWithTheirOriginalValues(): void
+    {
+        $id = $this->upload([
+            $this->row('ana@x.nz'),
+            $this->row('bad'),
+            $this->row('ben@x.nz', role: 'student'),
+            $this->row('BEN@x.nz', role: 'teacher'),
+        ]);
+
+        $response = $this->api()->handle(new Request('GET', "/api/uploads/{$id}/rejects.csv"));
+        $lines = explode("\n", trim($this->body($response)));
+
+        self::assertSame('text/csv; charset=utf-8', $response->headers['Content-Type']);
+        self::assertCount(4, $lines);
+        self::assertStringStartsWith('line,action,reason,details,email,', $lines[0]);
+        self::assertStringStartsWith('2,skip,invalid_email,', $lines[1]);
+        self::assertStringStartsWith('3,conflict,role_conflict_in_file,', $lines[2]);
+        self::assertStringContainsString(',BEN@x.nz,', $lines[3]);
+    }
+
     public function testUnknownUploadIs404(): void
     {
         self::assertSame(404, $this->json('GET', '/api/uploads/' . str_repeat('a', 32) . '/preview')[0]);
