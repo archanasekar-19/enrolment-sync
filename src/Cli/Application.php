@@ -7,7 +7,8 @@ namespace EnrolmentSync\Cli;
 use EnrolmentSync\Config\ConfigException;
 use EnrolmentSync\Database\SchemaInstaller;
 use PDO;
-use EnrolmentSync\Import\FileClassifier;
+use EnrolmentSync\Import\Importer;
+
 
 final class Application
 {
@@ -80,12 +81,14 @@ final class Application
             throw new UsageError('Applying an import is not implemented yet; use --dry-run');
         }
 
-        $outcomes = (new FileClassifier())->classify($options->file);
+        $outcomes = (new Importer(($this->connect)()))->preview($options->file);
+
         $printer = new OutcomePrinter();
         if ($options->format === 'json') {
             $printer->json($this->stdout, $outcomes);
         } else {
             $printer->text($this->stdout, $outcomes);
+            fwrite($this->stdout, "Dry run: nothing was saved.\n");
         }
 
         return self::EXIT_OK;
