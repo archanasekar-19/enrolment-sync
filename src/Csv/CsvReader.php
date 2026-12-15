@@ -93,7 +93,7 @@ final class CsvReader
     {
         $values = [];
         foreach (self::COLUMNS as $column) {
-            $values[$column] = (string) ($fields[$this->columnIndex[$column]] ?? '');
+            $values[$column] = self::cleanValue((string) ($fields[$this->columnIndex[$column]] ?? ''));
         }
 
         return new RawRow($line, $values, $this->structuralProblem($fields));
@@ -113,6 +113,16 @@ final class CsvReader
             count($fields),
             $this->headerWidth,
         );
+    }
+
+        private static function cleanValue(string $value): string
+    {
+        if (mb_check_encoding($value, 'UTF-8')) {
+            return $value;
+        }
+
+        // Some exporting systems write Windows-1252, e.g. "é" as the single byte 0xE9.
+        return mb_convert_encoding($value, 'UTF-8', 'Windows-1252');
     }
 
         private static function detectDelimiter(string $headerLine): string

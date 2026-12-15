@@ -122,4 +122,11 @@ final class CsvReaderTest extends TestCase
         self::assertStringContainsString('Row has 10 fields but the header has 9', (string) $rows[0]->structuralProblem);
         self::assertNull($rows[1]->structuralProblem);
     }
+
+        public function testConvertsWindows1252ValuesToUtf8(): void
+    {
+        $rows = $this->readAll($this->csv(self::HEADER . "\n" . str_replace('Ana', "Jos\xE9", self::ROW) . "\n"));
+
+        self::assertSame('José', $rows[0]->get('first_name'));
+    }
 }
