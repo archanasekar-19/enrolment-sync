@@ -11,10 +11,13 @@ use PDO;
  * The shared import core used by the CLI, the HTTP API and the MCP server.
  *
  * preview(): classifies every row against the file and the database, changes nothing.
+ * apply():   does the same inside one locked transaction and writes the creates and updates.
  */
 final class Importer
 {
     private const BATCH_SIZE = 500;
+
+    private const LOCK = "SELECT pg_advisory_xact_lock(hashtext('enrolment-sync:import'))";
 
     private readonly EnrolmentStore $store;
 
@@ -39,6 +42,23 @@ final class Importer
         return $this->previewRows($rows);
     }
 
+    
+    /**
+     * One transaction for the whole file: either every change is saved or none is.
+     * The advisory lock makes a second import wait until the first has finished,
+     * then compare against the first one's results.
+     *
+     * @return \Generator<int, RowOutcome>
+     */
+    public function apply(string $path): \Generator
+    {
+        $rows = $this->classifier->classify($path);
+        $this->pdo->beginTransaction();
+        $this->pdo->exec(self::LOCK);
+
+        return $this->applyRows($rows);
+    }
+
     /**
      * @param iterable<RowOutcome> $rows
      *
@@ -50,6 +70,31 @@ final class Importer
             yield from $this->compareInBatches($rows);
         } finally {
             $this->pdo->exec('ROLLBACK');
+        }
+    }
+
+    
+    /**
+     * @param iterable<RowOutcome> $rows
+     *
+     * @return \Generator<int, RowOutcome>
+     */
+    private function applyRows(iterable $rows): \Generator
+    {
+        $finished = false;
+        try {
+            foreach ($this->compareInBatches($rows) as $outcome) {
+                if (($outcome->action === Action::Create || $outcome->action === Action::Update) && $outcome->enrolment !== null) {
+                    $this->store->save($outcome->enrolment);
+                }
+                yield $outcome;
+            }
+            $this->pdo->commit();
+            $finished = true;
+        } finally {
+            if (!$finished && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack(); // an error, or the caller stopped early: save nothing
+            }
         }
     }
 

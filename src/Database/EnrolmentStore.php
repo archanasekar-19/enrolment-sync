@@ -7,10 +7,14 @@ namespace EnrolmentSync\Database;
 use EnrolmentSync\Import\Enrolment;
 use EnrolmentSync\Import\StoredRecord;
 use PDO;
+use PDOStatement;
 
 /** All SQL for reading and writing people and enrolments. */
 final class EnrolmentStore
 {
+    private ?PDOStatement $savePerson = null;
+    private ?PDOStatement $saveEnrolment = null;
+
     public function __construct(
         private readonly PDO $pdo,
     ) {
@@ -68,5 +72,64 @@ final class EnrolmentStore
         }
 
         return $found;
+    }
+
+    
+    /**
+     * Inserts or updates the person and the enrolment.
+     *
+     * The WHERE clauses repeat the "never overwrite newer data" rule inside the
+     * database, so it holds even if the PHP checks were somehow bypassed.
+     */
+    public function save(Enrolment $enrolment): void
+    {
+        $this->savePerson ??= $this->pdo->prepare(<<<'SQL'
+            INSERT INTO people (email, first_name, last_name, source_updated_at)
+            VALUES (:email, :first_name, :last_name, :updated_at)
+            ON CONFLICT (email) DO UPDATE
+               SET first_name = EXCLUDED.first_name,
+                   last_name = EXCLUDED.last_name,
+                   source_updated_at = EXCLUDED.source_updated_at,
+                   updated_at = now()
+             WHERE people.source_updated_at < EXCLUDED.source_updated_at
+            SQL);
+
+        $this->saveEnrolment ??= $this->pdo->prepare(<<<'SQL'
+            INSERT INTO enrolments (person_id, course_code, role, starts_at, ends_at, status, source_updated_at)
+            SELECT id, :course_code, :role, :starts_at, :ends_at, :status, :updated_at
+              FROM people WHERE email = :email
+            ON CONFLICT (person_id, course_code) DO UPDATE
+               SET role = EXCLUDED.role,
+                   starts_at = EXCLUDED.starts_at,
+                   ends_at = EXCLUDED.ends_at,
+                   status = EXCLUDED.status,
+                   source_updated_at = EXCLUDED.source_updated_at,
+                   updated_at = now()
+             WHERE enrolments.source_updated_at <= EXCLUDED.source_updated_at
+            SQL);
+
+        $updatedAt = self::timestamp($enrolment->sourceUpdatedAt);
+
+        $this->savePerson->execute([
+            'email' => $enrolment->email,
+            'first_name' => $enrolment->firstName,
+            'last_name' => $enrolment->lastName,
+            'updated_at' => $updatedAt,
+        ]);
+
+        $this->saveEnrolment->execute([
+            'email' => $enrolment->email,
+            'course_code' => $enrolment->courseCode,
+            'role' => $enrolment->role,
+            'starts_at' => self::timestamp($enrolment->startsAt),
+            'ends_at' => self::timestamp($enrolment->endsAt),
+            'status' => $enrolment->status,
+            'updated_at' => $updatedAt,
+        ]);
+    }
+
+    private static function timestamp(\DateTimeImmutable $moment): string
+    {
+        return $moment->format('Y-m-d H:i:sP');
     }
 }

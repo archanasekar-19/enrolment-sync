@@ -77,22 +77,22 @@ final class Application
     private function import(array $args): int
     {
         $options = ImportOptions::parse($args);
-        if (!$options->dryRun) {
-            throw new UsageError('Applying an import is not implemented yet; use --dry-run');
-        }
+        $importer = new Importer(($this->connect)());
 
-        $outcomes = (new Importer(($this->connect)()))->preview($options->file);
+        $outcomes = $options->dryRun
+            ? $importer->preview($options->file)
+            : $importer->apply($options->file);
 
         $printer = new OutcomePrinter();
         if ($options->format === 'json') {
             $printer->json($this->stdout, $outcomes);
         } else {
             $printer->text($this->stdout, $outcomes);
-            fwrite($this->stdout, "Dry run: nothing was saved.\n");
+            fwrite($this->stdout, $options->dryRun ? "Dry run: nothing was saved.\n" : "Changes saved.\n");
         }
 
         return self::EXIT_OK;
-    }
+    } 
 
     private function printUsage(int $exitCode): int
     {
