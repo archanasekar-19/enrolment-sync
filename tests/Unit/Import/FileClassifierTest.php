@@ -69,4 +69,37 @@ final class FileClassifierTest extends TestCase
     ): string {
         return sprintf('%s,Ana,Lee,%s,%s,2027-02-01T09:00:00,2027-06-30T17:00:00,active,%s', $email, $course, $role, $updatedAt);
     }
+
+        public function testEveryRowOfARoleConflictIsMarked(): void
+    {
+        $result = $this->classify([
+            $this->row('ana@x.nz', role: 'student'),
+            $this->row('ben@x.nz'),
+            $this->row('ANA@X.NZ', role: 'teacher'),
+        ]);
+
+        self::assertSame([
+            [1, 'conflict', 'role_conflict_in_file'],
+            [2, 'create', 'ok'],
+            [3, 'conflict', 'role_conflict_in_file'],
+        ], $result);
+    }
+
+    public function testSameRoleInDifferentCoursesIsNotAConflict(): void
+    {
+        $result = $this->classify([
+            $this->row('ana@x.nz', course: 'MATH101', role: 'student'),
+            $this->row('ana@x.nz', course: 'CS101', role: 'teacher'),
+        ]);
+
+        self::assertSame([[1, 'create', 'ok'], [2, 'create', 'ok']], $result);
+    }
+
+    public function testInvalidRowsTakeNoPartInConflicts(): void
+    {
+        $invalidTeacherRow = str_replace('2027-06-30T17:00:00', 'never', $this->row('ana@x.nz', role: 'teacher'));
+        $result = $this->classify([$this->row('ana@x.nz'), $invalidTeacherRow]);
+
+        self::assertSame([[1, 'create', 'ok'], [2, 'skip', 'bad_date']], $result);
+    }
 }

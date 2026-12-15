@@ -8,27 +8,43 @@ use EnrolmentSync\Csv\CsvReader;
 use EnrolmentSync\Validation\Problem;
 use EnrolmentSync\Validation\RowValidator;
 
-/** Decides what happens to every row by looking at the file alone. */
+/**
+ * Decides what happens to every row by looking at the file alone.
+ *
+ * The file is read twice, row by row, so memory does not grow with the file:
+ *  - pass 1 records which roles each (email, course) pair has, so pass 2 can mark
+ *    every row of a role conflict, including the first one;
+ *  - pass 2 validates each row and classifies it.
+ * Only small fixed-size keys are kept between rows, never the rows themselves.
+ */
 final class FileClassifier
 {
+    private const ROLE_BITS = ['student' => 1, 'teacher' => 2, 'assistant' => 4];
+
     public function __construct(
         private readonly RowValidator $validator = new RowValidator(),
     ) {
     }
 
     /**
-     * The file is opened straight away, so a missing or broken file is reported
-     * before any output is written. Rows are classified as the caller iterates.
+     * The first pass runs straight away, so a missing or broken file is reported
+     * before any output is written. The second pass runs as the caller iterates.
      *
      * @return \Generator<int, RowOutcome>
      */
     public function classify(string $path): \Generator
     {
-        return $this->outcomes(CsvReader::open($path));
+        $rolesByPair = $this->collectRoles($path);
+
+        return $this->outcomes(CsvReader::open($path), $rolesByPair);
     }
 
-    /** @return \Generator<int, RowOutcome> */
-    private function outcomes(CsvReader $reader): \Generator
+    /**
+     * @param array<string, int> $rolesByPair
+     *
+     * @return \Generator<int, RowOutcome>
+     */
+    private function outcomes(CsvReader $reader, array $rolesByPair): \Generator
     {
         foreach ($reader->rows() as $row) {
             $result = $this->validator->validate($row);
@@ -45,7 +61,55 @@ final class FileClassifier
                 continue;
             }
 
+            $pair = self::pairKey($enrolment);
+            $roles = $rolesByPair[$pair];
+            if (self::hasSeveralRoles($roles)) {
+                yield new RowOutcome($row->line, Action::Conflict, Reason::RoleConflictInFile, $enrolment, [sprintf(
+                    '%s has more than one role in %s in this file (%s)',
+                    $enrolment->email,
+                    $enrolment->courseCode,
+                    implode(', ', self::roleNames($roles)),
+                )]);
+                continue;
+            }
+
             yield new RowOutcome($row->line, Action::Create, Reason::Ok, $enrolment);
         }
+    }
+
+    /** @return array<string, int> pair key => bitmask of roles seen for that pair */
+    private function collectRoles(string $path): array
+    {
+        $roles = [];
+        foreach (CsvReader::open($path)->rows() as $row) {
+            $enrolment = $this->validator->validate($row)->enrolment;
+            if ($enrolment === null) {
+                continue; // invalid rows take no part in the in-file checks
+            }
+            $pair = self::pairKey($enrolment);
+            $roles[$pair] = ($roles[$pair] ?? 0) | self::ROLE_BITS[$enrolment->role];
+        }
+
+        return $roles;
+    }
+
+    /**
+     * A 16-byte hash instead of the full "email + course" text keeps the lookup
+     * tables small for files with hundreds of thousands of rows.
+     */
+    private static function pairKey(Enrolment $enrolment): string
+    {
+        return hash('xxh128', $enrolment->email . "\0" . $enrolment->courseCode, true);
+    }
+
+    private static function hasSeveralRoles(int $bits): bool
+    {
+        return ($bits & ($bits - 1)) !== 0;
+    }
+
+    /** @return list<string> */
+    private static function roleNames(int $bits): array
+    {
+        return array_keys(array_filter(self::ROLE_BITS, static fn (int $bit): bool => ($bits & $bit) !== 0));
     }
 }
