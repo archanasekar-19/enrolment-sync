@@ -106,4 +106,15 @@ final class RowValidatorTest extends TestCase
         self::assertStringContainsString('role "tutor" is not one of', $role->problems[0]->message);
         self::assertSame(Reason::MissingField, $status->reason());
     }
+
+
+        public function testRowWithShiftedValuesIsRejected(): void
+    {
+        $row = new RawRow(3, $this->values([]), 'Row has 10 fields but the header has 9');
+
+        $result = (new RowValidator())->validate($row);
+
+        self::assertSame(Reason::MissingField, $result->reason());
+        self::assertStringContainsString('Row has 10 fields', $result->problems[0]->message);
+    }
 }

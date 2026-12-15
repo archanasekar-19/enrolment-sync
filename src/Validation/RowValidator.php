@@ -34,6 +34,13 @@ final class RowValidator
     {
         $problems = [];
 
+        
+        if ($row->structuralProblem !== null) {
+            return ValidationResult::invalid($row->line, [
+                new Problem(Reason::MissingField, '*', $row->structuralProblem),
+            ]);
+        }
+
         foreach (CsvReader::COLUMNS as $column) {
             if (Text::clean($row->get($column)) === '') {
                 $problems[] = new Problem(Reason::MissingField, $column, sprintf('%s is empty', $column));
