@@ -8,12 +8,15 @@ use EnrolmentSync\Config\ConfigException;
 use EnrolmentSync\Csv\CsvException;
 use EnrolmentSync\Csv\CsvReader;
 use PDO;
+use EnrolmentSync\Import\Importer;
 
 /**
  * The HTTP API: a thin layer over the same Importer the CLI uses.
  *
  *   GET  /api/health
  *   POST /api/uploads                  multipart field "file"  -> {"id": "..."}
+ *   GET  /api/uploads/{id}/preview     rows + summary, changes nothing
+ *   POST /api/uploads/{id}/apply       rows + summary, saves the changes
  */
 final class Api
 {
@@ -59,6 +62,12 @@ final class Api
             return $this->upload($request);
         }
 
+        if (preg_match('#^/api/uploads/([^/]+)/(preview|apply)$#', $path, $m) === 1) {
+            [, $id, $action] = $m;
+
+            return $action === 'preview' ? $this->preview($request, $id) : $this->apply($request, $id);
+        }
+
         throw new HttpError('Not found', 404);
     }
 
@@ -74,6 +83,31 @@ final class Api
         CsvReader::open($request->uploadPath); // reject a broken header now, not at preview time
 
         return Response::json(['id' => $this->uploads->save($request->uploadPath)], 201);
+    }
+
+    
+    private function preview(Request $request, string $id): Response
+    {
+        $this->allow($request, 'GET');
+        $path = $this->uploads->existingPath($id);
+        $outcomes = (new Importer(($this->connect)()))->preview($path);
+
+        return Response::stream(
+            static fn ($out) => (new OutcomeJson())->write($out, $outcomes),
+            ['Content-Type' => 'application/json'],
+        );
+    }
+
+    private function apply(Request $request, string $id): Response
+    {
+        $this->allow($request, 'POST');
+        $path = $this->uploads->existingPath($id);
+        $outcomes = (new Importer(($this->connect)()))->apply($path);
+
+        return Response::stream(
+            static fn ($out) => (new OutcomeJson())->write($out, $outcomes),
+            ['Content-Type' => 'application/json'],
+        );
     }
 
     private function allow(Request $request, string $method): void

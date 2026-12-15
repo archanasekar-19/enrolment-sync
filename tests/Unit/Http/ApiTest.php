@@ -70,6 +70,12 @@ final class ApiTest extends TestCase
         self::assertFileExists($this->uploadDir . '/' . $id . '.csv');
     }
 
+    public function testIdsThatCouldEscapeTheUploadFolderAreRejected(): void
+    {
+        self::assertSame(404, $this->call(new Request('GET', '/api/uploads/..%2F..%2Fetc%2Fpasswd/preview'))[0]);
+        self::assertSame(404, $this->call(new Request('GET', '/api/uploads/' . str_repeat('a', 32) . '/preview'))[0]);
+    }
+
     /** @return array{int, string} */
     private function call(Request $request): array
     {
