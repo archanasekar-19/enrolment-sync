@@ -96,8 +96,11 @@ final class CsvReader
         return new RawRow($line, $values);
     }
 
-    private static function normaliseHeader(string $name): string
+        private static function normaliseHeader(string $name): string
     {
-        return strtolower(trim($name));
+        $name = preg_replace('/^\xEF\xBB\xBF/', '', $name) ?? $name; // UTF-8 BOM, e.g. from Excel
+        $name = strtolower(trim($name));
+
+        return preg_replace('/[\s\-]+/', '_', $name) ?? $name;     // "First Name" / "first-name" -> first_name
     }
 }

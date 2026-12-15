@@ -97,4 +97,13 @@ final class CsvReaderTest extends TestCase
         self::assertCount(2, $rows);
         self::assertSame(2, $rows[1]->line);
     }
+
+        public function testAcceptsBomAndHeaderNameVariations(): void
+    {
+        $header = "\xEF\xBB\xBFEmail,First Name,last-name,Course_Code,ROLE,starts_at,ends_at,status,source_updated_at";
+        $rows = $this->readAll($this->csv($header . "\r\n" . self::ROW . "\r\n"));
+
+        self::assertSame('a@x.nz', $rows[0]->get('email'));
+        self::assertSame('Ana', $rows[0]->get('first_name'));
+    }
 }
