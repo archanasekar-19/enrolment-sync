@@ -32,6 +32,32 @@ final class ImportCommandTest extends DatabaseTestCase
         self::assertStringContainsString('File not found', $stderr);
     }
 
+    
+    public function testTwoImportsAtTheSameTimeDoNotCorruptData(): void
+    {
+        $rows = [];
+        for ($i = 1; $i <= 2000; $i++) {
+            $rows[] = $this->row("user{$i}@x.nz", course: 'C' . ($i % 20));
+        }
+        $file = $this->csv($rows);
+
+        $first = $this->start(['import', '--file', $file, '--format=json']);
+        $second = $this->start(['import', '--file', $file, '--format=json']);
+        $results = [$this->finish($first), $this->finish($second)];
+
+        self::assertSame([0, 0], array_column($results, 0));
+        $summaries = array_map(static function (array $result): string {
+            $counts = array_count_values(array_column(json_decode($result[1], true)['rows'], 'action'));
+            ksort($counts);
+
+            return http_build_query($counts);
+        }, $results);
+        sort($summaries);
+        // Whichever ran first created everything; the other waited for the lock and found nothing to do.
+        self::assertSame(['create=2000', 'unchanged=2000'], $summaries);
+        self::assertSame(2000, $this->rowsIn('enrolments'));
+    }
+
     /**
      * @param list<string> $args
      *
