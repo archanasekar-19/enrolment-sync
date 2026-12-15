@@ -28,12 +28,15 @@ services:
       DB_USER: ${DB_USER:-sync}
       DB_PASSWORD: ${DB_PASSWORD:-sync}
       DB_NAME: ${DB_NAME:-sync}
+      UPLOAD_DIR: /tmp/enrolment-sync-uploads
+      PHP_CLI_SERVER_WORKERS: "4"
+    ports:
+      - "8080:8080"
     depends_on:
       db:
         condition: service_healthy
-    # Replace with the command that serves your API.
-    command: ["php", "-v"]
-
+    # Install dependencies, make sure the tables exist, then serve the API.
+    command: ["sh", "-c", "composer install --no-interaction --no-progress && php bin/sync create-schema && php -S 0.0.0.0:8080 public/index.php"]
   web:
     image: node:22
     working_dir: /app/web
