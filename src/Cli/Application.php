@@ -7,6 +7,7 @@ namespace EnrolmentSync\Cli;
 use EnrolmentSync\Config\ConfigException;
 use EnrolmentSync\Database\SchemaInstaller;
 use PDO;
+use EnrolmentSync\Import\FileClassifier;
 
 final class Application
 {
@@ -42,10 +43,16 @@ final class Application
         try {
             return match ($command) {
                 'create-schema'        => $this->createSchema(),
+                'import'               => $this->import(array_slice($argv, 2)),
                 'help', '--help', '-h' => $this->printUsage(self::EXIT_OK),
                 null                   => $this->printUsage(self::EXIT_USAGE),
                 default                => $this->unknownCommand($command),
             };
+        } catch (UsageError $e) {
+            $this->error($e->getMessage());
+            fwrite($this->stderr, self::USAGE);
+
+            return self::EXIT_USAGE;
         } catch (ConfigException $e) {
             $this->error('Configuration error: ' . $e->getMessage());
         } catch (\PDOException $e) {
@@ -61,6 +68,25 @@ final class Application
     {
         (new SchemaInstaller())->install(($this->connect)());
         fwrite($this->stdout, "Schema is up to date.\n");
+
+        return self::EXIT_OK;
+    }
+
+        /** @param list<string> $args */
+    private function import(array $args): int
+    {
+        $options = ImportOptions::parse($args);
+        if (!$options->dryRun) {
+            throw new UsageError('Applying an import is not implemented yet; use --dry-run');
+        }
+
+        $outcomes = (new FileClassifier())->classify($options->file);
+        $printer = new OutcomePrinter();
+        if ($options->format === 'json') {
+            $printer->json($this->stdout, $outcomes);
+        } else {
+            $printer->text($this->stdout, $outcomes);
+        }
 
         return self::EXIT_OK;
     }
