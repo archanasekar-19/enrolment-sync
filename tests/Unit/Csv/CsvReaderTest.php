@@ -114,4 +114,12 @@ final class CsvReaderTest extends TestCase
 
         self::assertSame('MATH101', $rows[0]->get('course_code'));
     }
+
+        public function testFlagsRowsWithMoreValuesThanTheHeader(): void
+    {
+        $rows = $this->readAll($this->csv(self::HEADER . "\n" . self::ROW . ",extra\n" . self::ROW . ",,\n"));
+
+        self::assertStringContainsString('Row has 10 fields but the header has 9', (string) $rows[0]->structuralProblem);
+        self::assertNull($rows[1]->structuralProblem);
+    }
 }

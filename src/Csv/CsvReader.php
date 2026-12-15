@@ -24,6 +24,7 @@ final class CsvReader
         private mixed $handle,
         private readonly string $delimiter,
         private readonly array $columnIndex,
+        private readonly int $headerWidth,
     ) {
     }
 
@@ -60,7 +61,7 @@ final class CsvReader
             throw new CsvException('Missing required columns: ' . implode(', ', $missing));
         }
 
-        return new self($handle,$delimiter, $columnIndex);
+        return new self($handle,$delimiter, $columnIndex, count($header));
     }
 
         /**
@@ -95,7 +96,23 @@ final class CsvReader
             $values[$column] = (string) ($fields[$this->columnIndex[$column]] ?? '');
         }
 
-        return new RawRow($line, $values);
+        return new RawRow($line, $values, $this->structuralProblem($fields));
+    }
+
+        /** @param list<string|null> $fields */
+    private function structuralProblem(array $fields): ?string
+    {
+        $extra = array_slice($fields, $this->headerWidth);
+        $nonEmpty = array_filter($extra, static fn ($value): bool => trim((string) $value) !== '');
+        if ($nonEmpty === []) {
+            return null; // trailing empty fields from a trailing delimiter are harmless
+        }
+
+        return sprintf(
+            'Row has %d fields but the header has %d; a value may contain an unquoted delimiter',
+            count($fields),
+            $this->headerWidth,
+        );
     }
 
         private static function detectDelimiter(string $headerLine): string
