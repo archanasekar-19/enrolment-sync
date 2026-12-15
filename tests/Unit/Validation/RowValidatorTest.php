@@ -96,4 +96,14 @@ final class RowValidatorTest extends TestCase
 
         return array_merge($valid, $overrides);
     }
+
+        public function testUnknownRoleOrStatusIsReportedAsMissingField(): void
+    {
+        $role = $this->validate(['role' => 'tutor']);
+        $status = $this->validate(['status' => 'inactive']);
+
+        self::assertSame(Reason::MissingField, $role->reason());
+        self::assertStringContainsString('role "tutor" is not one of', $role->problems[0]->message);
+        self::assertSame(Reason::MissingField, $status->reason());
+    }
 }

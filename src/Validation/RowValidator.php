@@ -20,6 +20,9 @@ use EnrolmentSync\Import\Reason;
  */
 final class RowValidator
 {
+
+    private const ROLES = ['student', 'teacher', 'assistant'];
+    private const STATUSES = ['active', 'suspended'];
     public function __construct(
         private readonly EmailNormaliser $emails = new EmailNormaliser(),
         private readonly NameNormaliser $names = new NameNormaliser(),
@@ -42,6 +45,24 @@ final class RowValidator
         $email = $this->emails->normalise($row->get('email'));
         if ($present('email') && !$this->emails->isValid($email)) {
             $problems[] = new Problem(Reason::InvalidEmail, 'email', sprintf('"%s" is not a valid email address', $email));
+        }
+
+        $role = mb_strtolower(Text::clean($row->get('role')));
+        if ($present('role') && !in_array($role, self::ROLES, true)) {
+            $problems[] = new Problem(Reason::MissingField, 'role', sprintf(
+                'role "%s" is not one of: %s',
+                $row->get('role'),
+                implode(', ', self::ROLES),
+            ));
+        }
+
+        $status = mb_strtolower(Text::clean($row->get('status')));
+        if ($present('status') && !in_array($status, self::STATUSES, true)) {
+            $problems[] = new Problem(Reason::MissingField, 'status', sprintf(
+                'status "%s" is not one of: %s',
+                $row->get('status'),
+                implode(', ', self::STATUSES),
+            ));
         }
 
         $startsAt = $present('starts_at') ? $this->date($row, 'starts_at', false, $problems) : null;
@@ -69,8 +90,8 @@ final class RowValidator
             firstName: $this->names->normalise($row->get('first_name')),
             lastName: $this->names->normalise($row->get('last_name')),
             courseCode: mb_strtoupper(Text::clean($row->get('course_code'))),
-            role: mb_strtolower(Text::clean($row->get('role'))),
-            status: mb_strtolower(Text::clean($row->get('status'))),
+            role: $role,
+            status: $status,
             startsAt: $startsAt,
             endsAt: $endsAt,
             sourceUpdatedAt: $updatedAt,
