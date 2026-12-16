@@ -12,7 +12,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@fontsource/atkinson-hyperlegible": "^5.3.1",
+    "@fontsource-variable/google-sans-flex": "^5.3.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

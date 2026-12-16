@@ -38,6 +38,10 @@ export function UploadForm({ busy, onSubmit }: Props) {
         onDragLeave={() => setDragging(false)}
         onDrop={drop}
       >
+        <svg className="dropzone-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+          <path d="M14 3v5h5M12 18v-6M9.5 14.5 12 12l2.5 2.5" />
+        </svg>
         {file === null ? (
           <>
             <p className="dropzone-title">Drop the CSV export here</p>
@@ -65,7 +69,6 @@ export function UploadForm({ busy, onSubmit }: Props) {
       <button type="submit" className="primary" disabled={file === null || busy}>
         {busy ? 'Checking the file…' : 'Check what will change'}
       </button>
-      <p className="note">Nothing is saved until you apply.</p>
     </form>
   );
 }
