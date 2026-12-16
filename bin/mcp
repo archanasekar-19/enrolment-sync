@@ -1,0 +1,18 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use EnrolmentSync\Config\DbConfig;
+use EnrolmentSync\Database\ConnectionFactory;
+use EnrolmentSync\Mcp\ImportTools;
+use EnrolmentSync\Mcp\McpServer;
+
+require __DIR__ . '/../vendor/autoload.php';
+
+// stdout belongs to the MCP protocol: send PHP warnings to stderr instead.
+ini_set('display_errors', 'stderr');
+
+$connect = static fn (): PDO => ConnectionFactory::create(DbConfig::fromEnvironment(getenv()));
+
+(new McpServer(new ImportTools($connect), STDIN, STDOUT, STDERR))->run();
