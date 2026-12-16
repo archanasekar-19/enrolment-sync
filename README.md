@@ -121,6 +121,26 @@ tests/Unit, tests/Integration
 See DECISIONS.md for how each unclear part of the brief was resolved, and
 AI_USAGE.md for how AI tools were used.
 
+## Quick check (reviewer dry run)
+
+With `docker compose up` running, run the dry run against an empty database:
+
+```sh
+docker compose exec db psql -U sync -c "TRUNCATE people, enrolments RESTART IDENTITY CASCADE"
+docker compose run --rm api php bin/sync import --file sample/enrolments_sample.csv --dry-run --format=json
+```
+
+It prints one JSON document in exactly the brief's shape:
+
+```json
+{"rows":[{"line":1,"action":"create","reason":"ok"},{"line":2,"action":"create","reason":"ok"}, ...]}
+```
+
+For the sample file: 32 rows are `create`; line 5 is `skip`/`invalid_email`, line 10 is
+`skip`/`missing_field`, and lines 15 and 16 are `conflict`/`role_conflict_in_file`
+(the same person in ENG120 as both assistant and teacher, with the email in different case).
+Nothing is written to the database.
+
 ## Resetting the data
 
 After the first apply, importing the same file again shows every row as `unchanged`
