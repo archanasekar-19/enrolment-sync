@@ -37,9 +37,19 @@ final class RejectsCsvWriter
                 $outcome->line,
                 $outcome->action->value,
                 $outcome->reason->value,
-                implode('; ', $outcome->messages),
-                ...array_map(static fn (string $column): string => $values[$column] ?? '', CsvReader::COLUMNS),
+                self::safeCell(implode('; ', $outcome->messages)),
+                ...array_map(static fn (string $column): string => self::safeCell($values[$column] ?? ''), CsvReader::COLUMNS),
             ], ',', '"', '');
         }
+    }
+
+    /**
+     * Spreadsheet apps run a cell that starts with = + - @ (or a tab or carriage return)
+     * as a formula. These values come from an untrusted file and rejects.csv is meant to
+     * be opened in a spreadsheet, so such cells get a leading apostrophe and show as text.
+     */
+    private static function safeCell(string $value): string
+    {
+        return $value !== '' && str_contains("=+-@\t\r", $value[0]) ? "'" . $value : $value;
     }
 }
