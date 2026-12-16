@@ -170,6 +170,8 @@ happy to add it.
   logged, not sent to the client), 500.
 - `rejects.csv` holds line, action, reason, details and the row's **original** values, so it can
   be fixed at the source. It is built from a fresh preview against the current database.
+- Cells in `rejects.csv` that start with `=`, `+`, `-` or `@` get a leading apostrophe, so a
+  spreadsheet shows them as text instead of running them as formulas (CSV injection).
 - Uploads are not cleaned up automatically. Acceptable for this scope; noted as a follow-up.
 
 ## 11. Web UI
@@ -208,3 +210,6 @@ happy to add it.
 - Uploaded files are not cleaned up.
 - The UI downloads the full preview; very large files would need server-side paging.
 - People with a single name can't be imported, because every column is required.
+- A row with a `source_updated_at` far in the future (e.g. a typo like 2099) is accepted, and
+  afterwards every correct row for that enrolment is `stale_source`. A sanity limit (for example,
+  rejecting timestamps more than a day ahead) would prevent this.
