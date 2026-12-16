@@ -46,8 +46,14 @@ final class ImportCommandTest extends DatabaseTestCase
         $results = [$this->finish($first), $this->finish($second)];
 
         self::assertSame([0, 0], array_column($results, 0));
-        $summaries = array_map(static function (array $result): string {
-            $counts = array_count_values(array_column(json_decode($result[1], true)['rows'], 'action'));
+                $summaries = array_map(static function (array $result): string {
+            $decoded = json_decode($result[1], true);
+            self::assertIsArray($decoded, sprintf(
+                "Output was not valid JSON.\n--- stdout (start) ---\n%s\n--- stderr ---\n%s",
+                substr($result[1], 0, 800),
+                $result[2],
+            ));
+            $counts = array_count_values(array_column($decoded['rows'], 'action'));
             ksort($counts);
 
             return http_build_query($counts);
