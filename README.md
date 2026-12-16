@@ -120,3 +120,22 @@ tests/Unit, tests/Integration
 
 See DECISIONS.md for how each unclear part of the brief was resolved, and
 AI_USAGE.md for how AI tools were used.
+
+## Resetting the data
+
+After the first apply, importing the same file again shows every row as `unchanged`
+(that is the expected, idempotent behaviour). To start again with an empty database:
+
+```sh
+docker compose exec db psql -U sync -c "TRUNCATE people, enrolments RESTART IDENTITY CASCADE"
+```
+
+This deletes all people and enrolments but keeps the tables. To remove the database
+completely (it is recreated on the next start):
+
+```sh
+docker compose down -v
+docker compose up
+```
+
+Integration tests use a separate `<DB_NAME>_test` database, so they never affect this data.
